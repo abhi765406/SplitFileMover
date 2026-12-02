@@ -44,6 +44,11 @@ class MainActivity : Activity() {
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        val prev = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            try { File(filesDir, "crash.txt").writeText(Log.getStackTraceString(e)) } catch (x: Exception) { }
+            prev?.uncaughtException(t, e)
+        }
         try { build(); showLastCrash() } catch (t: Throwable) { showFatal(t) }
     }
 
