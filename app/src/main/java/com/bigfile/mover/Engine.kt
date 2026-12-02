@@ -9,7 +9,7 @@ import android.os.StatFs
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import androidx.documentfile.provider.DocumentFile
-import java.io.FileOutputStream
+import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 
@@ -60,8 +60,8 @@ object Engine {
     }
 
     fun detect(u: Uri): Dest {
-        val vol = Fs.volId(u)
-        return Dest(u, vol, if (vol == "primary") "ok" else Fs.kind(vol?.let { Fs.mountType(it) }))
+        val vol = Vol.volId(u)
+        return Dest(u, vol, if (vol == "primary") "ok" else Vol.kind(vol?.let { Vol.mountType(it) }))
     }
 
     fun freeBytes(vol: String?): Long = try {
@@ -285,5 +285,30 @@ object Engine {
                 } catch (e: Cancelled) { throw e } catch (e: Exception) { L("❌ ${g.base}: " + friendly(e)) }
             }
         } catch (e: Cancelled) { L("⏹ Cancelled - unfinished file removed") } finally { end(ok) }
+    }
+}
+
+/** Volume helpers (kept in this file so the project has no extra file to lose). */
+private object Vol {
+    fun volId(tree: Uri): String? = try { DocumentsContract.getTreeDocumentId(tree).substringBefore(':') } catch (e: Exception) { null }
+
+    /** Real file-system type of a removable volume from /proc/mounts (null if unreadable). */
+    fun mountType(vol: String): String? {
+        var best: String? = null
+        try {
+            File("/proc/mounts").forEachLine { l ->
+                val p = l.split(' ')
+                if (p.size > 2 && p[1].contains(vol, true) && p[2] != "fuse" && p[2] != "sdcardfs" && p[2] != "esdfs") best = p[2]
+            }
+        } catch (e: Exception) { }
+        return best
+    }
+
+    /** fat | exfat | ok | unknown (Samsung 'sdfat' can be FAT32 or exFAT, so it is 'unknown') */
+    fun kind(type: String?): String = when (type?.lowercase()) {
+        "vfat", "msdos", "fat", "fat32" -> "fat"
+        "exfat", "texfat" -> "exfat"
+        "ext4", "f2fs" -> "ok"
+        else -> "unknown"
     }
 }
